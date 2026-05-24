@@ -1,0 +1,37 @@
+{
+  "svm": {
+    "name": "SVM",
+    "accuracy": 1.0,
+    "precision": 1.0,
+    "recall": 1.0,
+    "f1": 1.0,
+    "confusion_matrix": {
+      "tn": 700,
+      "fp": 0,
+      "fn": 0,
+      "tp": 300
+    }
+  },
+  "ann": {
+    "name": "ANN",
+    "accuracy": 1.0,
+    "precision": 1.0,
+    "recall": 1.0,
+    "f1": 1.0,
+    "confusion_matrix": {
+      "tn": 700,
+      "fp": 0,
+      "fn": 0,
+      "tp": 300
+    }
+  },
+  "dataset": {
+    "rows": 5000,
+    "ham": 3500,
+    "spam": 1500,
+    "source": "synthetic",
+    "train_size": 4000,
+    "test_size": 1000,
+    "vocab_size": 77
+  }
+}

@@ -1,0 +1,773 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>SpamShield — SVM & ANN Detector</title>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Mono:ital,wght@0,400;0,500;1,400&display=swap" rel="stylesheet" />
+<style>
+  :root {
+    --bg: #07080d;
+    --surface: #0e1018;
+    --card: #13151f;
+    --border: rgba(255,255,255,0.07);
+    --border-bright: rgba(255,255,255,0.15);
+    --accent: #00e5ff;
+    --accent2: #ff6b35;
+    --accent3: #7c3aed;
+    --text: #e8eaf0;
+    --muted: #6b7280;
+    --success: #10b981;
+    --danger: #ef4444;
+    --warning: #f59e0b;
+    --font: 'Syne', sans-serif;
+    --mono: 'DM Mono', monospace;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* ── GRID BG ── */
+  body::before {
+    content: '';
+    position: fixed; inset: 0;
+    background-image:
+      linear-gradient(rgba(0,229,255,0.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0,229,255,0.03) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none; z-index: 0;
+  }
+
+  /* ── GLOW ORBS ── */
+  .orb {
+    position: fixed; border-radius: 50%;
+    filter: blur(120px); pointer-events: none; z-index: 0;
+    animation: orb-drift 8s ease-in-out infinite alternate;
+  }
+  .orb1 { width: 500px; height: 500px; background: rgba(0,229,255,0.06); top: -100px; left: -100px; }
+  .orb2 { width: 400px; height: 400px; background: rgba(124,58,237,0.06); bottom: -80px; right: -80px; animation-delay: -4s; }
+  @keyframes orb-drift { to { transform: translate(30px, 20px); } }
+
+  /* ── LAYOUT ── */
+  .shell { position: relative; z-index: 1; max-width: 1100px; margin: 0 auto; padding: 0 24px 60px; }
+
+  /* ── HEADER ── */
+  header {
+    padding: 40px 0 36px;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 40px;
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  .logo-block { display: flex; align-items: center; gap: 14px; }
+  .logo-icon {
+    width: 48px; height: 48px; border-radius: 12px;
+    background: linear-gradient(135deg, #00e5ff22, #7c3aed22);
+    border: 1px solid var(--border-bright);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 22px;
+  }
+  .logo-text { font-size: 22px; font-weight: 800; letter-spacing: -0.5px; }
+  .logo-text span { color: var(--accent); }
+  .logo-sub { font-size: 12px; color: var(--muted); font-family: var(--mono); margin-top: 2px; }
+  .header-badges { display: flex; gap: 8px; }
+  .badge {
+    font-size: 11px; font-family: var(--mono);
+    padding: 4px 10px; border-radius: 20px;
+    border: 1px solid var(--border-bright);
+    color: var(--muted);
+  }
+  .badge.live { border-color: var(--success); color: var(--success); }
+  .badge.live::before { content: '● '; font-size: 8px; }
+
+  /* ── SECTION LABEL ── */
+  .section-label {
+    font-size: 10px; font-family: var(--mono); letter-spacing: 0.15em;
+    color: var(--accent); text-transform: uppercase; margin-bottom: 16px;
+    display: flex; align-items: center; gap: 8px;
+  }
+  .section-label::after { content: ''; flex: 1; height: 1px; background: var(--border); }
+
+  /* ── DETECTOR CARD ── */
+  .detector-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 20px; padding: 32px;
+    margin-bottom: 32px;
+    position: relative; overflow: hidden;
+  }
+  .detector-card::before {
+    content: '';
+    position: absolute; top: 0; left: 0; right: 0; height: 2px;
+    background: linear-gradient(90deg, var(--accent), var(--accent3), var(--accent2));
+  }
+
+  .detector-top {
+    display: flex; gap: 16px; margin-bottom: 20px;
+  }
+  .msg-textarea {
+    flex: 1; background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px; padding: 16px;
+    font-family: var(--mono); font-size: 14px;
+    color: var(--text); resize: vertical; min-height: 110px;
+    outline: none; transition: border 0.2s;
+    line-height: 1.6;
+  }
+  .msg-textarea::placeholder { color: var(--muted); }
+  .msg-textarea:focus { border-color: var(--accent); }
+
+  .detect-btn {
+    width: 110px; background: var(--accent);
+    border: none; border-radius: 12px;
+    font-family: var(--font); font-size: 14px; font-weight: 700;
+    color: #000; cursor: pointer; letter-spacing: 0.03em;
+    transition: all 0.2s; flex-shrink: 0;
+    display: flex; flex-direction: column; align-items: center;
+    justify-content: center; gap: 6px;
+  }
+  .detect-btn:hover { transform: translateY(-2px); box-shadow: 0 8px 24px rgba(0,229,255,0.25); }
+  .detect-btn:active { transform: scale(0.97); }
+  .detect-btn .btn-icon { font-size: 28px; }
+  .detect-btn .btn-label { font-size: 11px; letter-spacing: 0.06em; }
+
+  /* quick messages */
+  .quick-row { display: flex; flex-wrap: wrap; gap: 8px; }
+  .quick-chip {
+    font-size: 11px; font-family: var(--mono);
+    padding: 5px 12px; border-radius: 20px;
+    border: 1px solid var(--border);
+    color: var(--muted); cursor: pointer;
+    transition: all 0.15s; background: transparent;
+    white-space: nowrap;
+  }
+  .quick-chip:hover { border-color: var(--accent); color: var(--accent); }
+  .quick-chip.spam-chip:hover { border-color: var(--danger); color: var(--danger); }
+
+  /* ── RESULT PANEL ── */
+  .result-panel {
+    margin-top: 24px; display: none;
+    animation: fade-up 0.4s ease;
+  }
+  .result-panel.visible { display: block; }
+  @keyframes fade-up { from { opacity:0; transform:translateY(10px); } to { opacity:1; transform:translateY(0); } }
+
+  .result-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+
+  .result-box {
+    border-radius: 14px; padding: 20px 22px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    position: relative; overflow: hidden;
+  }
+  .result-box.spam { border-color: rgba(239,68,68,0.4); background: rgba(239,68,68,0.05); }
+  .result-box.ham  { border-color: rgba(16,185,129,0.4); background: rgba(16,185,129,0.05); }
+
+  .result-model-name {
+    font-size: 10px; font-family: var(--mono); color: var(--muted);
+    letter-spacing: 0.12em; text-transform: uppercase; margin-bottom: 10px;
+    display: flex; align-items: center; gap: 6px;
+  }
+  .model-dot { width: 6px; height: 6px; border-radius: 50%; }
+  .dot-svm { background: var(--accent); }
+  .dot-ann { background: var(--accent2); }
+
+  .result-verdict {
+    font-size: 32px; font-weight: 800; margin-bottom: 4px;
+    letter-spacing: -1px;
+  }
+  .result-verdict.spam { color: var(--danger); }
+  .result-verdict.ham  { color: var(--success); }
+
+  .result-conf-label { font-size: 11px; color: var(--muted); margin-bottom: 6px; }
+  .prob-bar {
+    height: 6px; background: var(--border); border-radius: 3px; overflow: hidden; margin-bottom: 8px;
+  }
+  .prob-fill { height: 100%; border-radius: 3px; transition: width 0.6s cubic-bezier(.4,0,.2,1); }
+  .prob-fill.spam { background: var(--danger); }
+  .prob-fill.ham  { background: var(--success); }
+  .prob-pct { font-size: 22px; font-weight: 700; font-family: var(--mono); }
+  .prob-pct.spam { color: var(--danger); }
+  .prob-pct.ham  { color: var(--success); }
+
+  .result-explanation {
+    margin-top: 12px; font-size: 12px; color: var(--muted);
+    font-family: var(--mono); line-height: 1.5;
+    padding-top: 12px; border-top: 1px solid var(--border);
+  }
+  .keyword { color: var(--warning); }
+
+  /* ── METRICS SECTION ── */
+  .metrics-section { margin-bottom: 32px; }
+
+  .metrics-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 20px; }
+
+  .metric-tile {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: 14px; padding: 18px 16px;
+    transition: border-color 0.2s;
+  }
+  .metric-tile:hover { border-color: var(--border-bright); }
+  .metric-name { font-size: 10px; font-family: var(--mono); color: var(--muted); letter-spacing: 0.1em; text-transform: uppercase; margin-bottom: 14px; }
+
+  .metric-vals { display: flex; flex-direction: column; gap: 6px; }
+  .metric-row { display: flex; align-items: center; gap: 8px; }
+  .metric-tag {
+    font-size: 10px; font-family: var(--mono); width: 30px;
+    color: var(--muted);
+  }
+  .mini-bar-track { flex: 1; height: 5px; background: var(--surface); border-radius: 3px; overflow: hidden; }
+  .mini-bar-fill { height: 100%; border-radius: 3px; transition: width 0.8s ease; }
+  .mini-bar-fill.svm { background: var(--accent); }
+  .mini-bar-fill.ann { background: var(--accent2); }
+  .metric-val-text { font-size: 12px; font-family: var(--mono); font-weight: 500; min-width: 38px; text-align: right; }
+
+  /* ── COMPARISON CHART ── */
+  .chart-row { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 32px; }
+  .chart-card {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: 16px; padding: 24px;
+  }
+  .chart-title { font-size: 13px; font-weight: 600; margin-bottom: 20px; color: var(--text); }
+  .chart-legend { display: flex; gap: 16px; margin-bottom: 16px; }
+  .legend-item { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--muted); font-family: var(--mono); }
+  .legend-sq { width: 8px; height: 8px; border-radius: 2px; }
+
+  /* radar chart */
+  .radar-wrap { display: flex; justify-content: center; }
+
+  /* confusion matrix */
+  .cm-selector { display: flex; gap: 0; margin-bottom: 16px; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; width: fit-content; }
+  .cm-tab {
+    font-size: 11px; font-family: var(--mono); padding: 6px 16px;
+    background: transparent; border: none; cursor: pointer; color: var(--muted);
+    transition: all 0.15s;
+  }
+  .cm-tab.active { background: var(--surface); color: var(--accent); }
+
+  .cm-table { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .cm-cell {
+    border-radius: 10px; padding: 16px 12px;
+    text-align: center; border: 1px solid var(--border);
+  }
+  .cm-cell .cm-count { font-size: 28px; font-weight: 800; font-family: var(--mono); margin-bottom: 4px; }
+  .cm-cell .cm-desc { font-size: 10px; font-family: var(--mono); }
+  .cm-tp { background: rgba(16,185,129,0.1); border-color: rgba(16,185,129,0.3); }
+  .cm-tp .cm-count { color: var(--success); }
+  .cm-tp .cm-desc { color: rgba(16,185,129,0.6); }
+  .cm-tn { background: rgba(0,229,255,0.08); border-color: rgba(0,229,255,0.2); }
+  .cm-tn .cm-count { color: var(--accent); }
+  .cm-tn .cm-desc { color: rgba(0,229,255,0.5); }
+  .cm-fp { background: rgba(245,158,11,0.08); border-color: rgba(245,158,11,0.2); }
+  .cm-fp .cm-count { color: var(--warning); }
+  .cm-fp .cm-desc { color: rgba(245,158,11,0.5); }
+  .cm-fn { background: rgba(239,68,68,0.08); border-color: rgba(239,68,68,0.2); }
+  .cm-fn .cm-count { color: var(--danger); }
+  .cm-fn .cm-desc { color: rgba(239,68,68,0.5); }
+
+  /* ── PIPELINE ── */
+  .pipeline-row { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 32px; }
+  .pipeline-card {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: 16px; padding: 24px;
+  }
+  .pipeline-title { font-size: 12px; font-family: var(--mono); font-weight: 500; margin-bottom: 18px; }
+  .pipeline-title.svm { color: var(--accent); }
+  .pipeline-title.ann { color: var(--accent2); }
+
+  .pipeline-steps { display: flex; flex-direction: column; gap: 0; }
+  .p-step { display: flex; align-items: center; gap: 12px; }
+  .p-step-box {
+    flex: 1; background: var(--surface); border: 1px solid var(--border);
+    border-radius: 8px; padding: 8px 12px;
+    font-size: 12px; font-family: var(--mono); color: var(--text);
+  }
+  .p-step-icon {
+    width: 28px; height: 28px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 13px; flex-shrink: 0;
+    border: 1px solid var(--border);
+    background: var(--surface);
+  }
+  .p-arrow {
+    text-align: center; color: var(--border-bright);
+    font-size: 14px; padding: 4px 0;
+    display: flex; align-items: center;
+  }
+  .p-arrow::before { content: '↓'; display: block; margin: auto; }
+
+  /* ── VERDICT BANNER ── */
+  .verdict-banner {
+    background: linear-gradient(135deg, rgba(0,229,255,0.05), rgba(124,58,237,0.05));
+    border: 1px solid var(--border);
+    border-radius: 16px; padding: 24px 28px;
+    margin-bottom: 32px;
+  }
+  .verdict-banner h3 { font-size: 16px; font-weight: 700; margin-bottom: 10px; }
+  .verdict-banner p { font-size: 13px; color: var(--muted); line-height: 1.7; font-family: var(--mono); }
+  .verdict-banner strong { color: var(--text); }
+
+  /* ── HISTORY ── */
+  .history-section { margin-bottom: 32px; }
+  .history-list { display: flex; flex-direction: column; gap: 8px; }
+  .history-item {
+    display: flex; align-items: center; gap: 12px;
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: 10px; padding: 12px 16px;
+    font-family: var(--mono); font-size: 12px;
+    transition: border-color 0.2s;
+  }
+  .history-item:hover { border-color: var(--border-bright); }
+  .h-badge { padding: 3px 10px; border-radius: 20px; font-size: 10px; font-weight: 700; flex-shrink: 0; }
+  .h-spam { background: rgba(239,68,68,0.15); color: var(--danger); }
+  .h-ham  { background: rgba(16,185,129,0.15); color: var(--success); }
+  .h-msg  { flex: 1; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .h-conf { color: var(--muted); font-size: 11px; flex-shrink: 0; }
+  .history-empty { color: var(--muted); font-size: 12px; font-family: var(--mono); padding: 20px 0; }
+
+  /* ── FOOTER ── */
+  footer {
+    border-top: 1px solid var(--border);
+    padding-top: 24px; margin-top: 20px;
+    display: flex; justify-content: space-between; align-items: center;
+    font-size: 11px; color: var(--muted); font-family: var(--mono);
+  }
+  footer a { color: var(--accent); text-decoration: none; }
+
+  /* ── SCAN ANIMATION ── */
+  @keyframes scan { 0%{top:0} 100%{top:100%} }
+  .scan-line {
+    position: absolute; left: 0; right: 0; height: 2px;
+    background: linear-gradient(90deg, transparent, var(--accent), transparent);
+    animation: scan 1.5s linear infinite;
+    pointer-events: none; display: none;
+  }
+  .scanning .scan-line { display: block; }
+</style>
+</head>
+<body>
+
+<div class="orb orb1"></div>
+<div class="orb orb2"></div>
+
+<div class="shell">
+
+  <!-- HEADER -->
+  <header>
+    <div class="logo-block">
+      <div class="logo-icon">🛡️</div>
+      <div>
+        <div class="logo-text">Spam<span>Shield</span></div>
+        <div class="logo-sub">SVM + ANN · Dual-model spam detection</div>
+      </div>
+    </div>
+    <div class="header-badges">
+      <span class="badge" id="server-badge">Connecting…</span>
+      <span class="badge">TF-IDF</span>
+      <span class="badge">scikit-learn</span>
+    </div>
+  </header>
+
+  <!-- DETECTOR -->
+  <div class="section-label">Message classifier</div>
+  <div class="detector-card" id="detector-card">
+    <div class="scan-line" id="scan-line"></div>
+
+    <div class="detector-top">
+      <textarea class="msg-textarea" id="msg-input"
+        placeholder="Paste or type any SMS message here…&#10;&#10;e.g. 'Congratulations! You've won a FREE iPhone. Click to claim now!'"></textarea>
+      <button class="detect-btn" id="detect-btn" onclick="runDetection()">
+        <span class="btn-icon">🔍</span>
+        <span class="btn-label">ANALYZE</span>
+      </button>
+    </div>
+
+    <div class="quick-row">
+      <span class="quick-chip spam-chip" onclick="loadQuick(this)">🚨 FREE iPhone winner</span>
+      <span class="quick-chip spam-chip" onclick="loadQuick(this)">🚨 Claim £1000 prize now</span>
+      <span class="quick-chip spam-chip" onclick="loadQuick(this)">🚨 URGENT account suspended</span>
+      <span class="quick-chip spam-chip" onclick="loadQuick(this)">🚨 FREE ringtones text WIN</span>
+      <span class="quick-chip" onclick="loadQuick(this)">✅ Lunch tomorrow?</span>
+      <span class="quick-chip" onclick="loadQuick(this)">✅ Send the report please</span>
+      <span class="quick-chip" onclick="loadQuick(this)">✅ Happy birthday!</span>
+      <span class="quick-chip" onclick="loadQuick(this)">✅ Running 10 mins late</span>
+    </div>
+
+    <!-- RESULT PANEL -->
+    <div class="result-panel" id="result-panel">
+      <div style="height:1px;background:var(--border);margin:20px 0"></div>
+      <div class="result-grid">
+        <!-- SVM -->
+        <div class="result-box" id="svm-box">
+          <div class="result-model-name"><span class="model-dot dot-svm"></span>SVM · Linear Kernel</div>
+          <div class="result-verdict" id="svm-verdict">—</div>
+          <div class="result-conf-label">Spam probability</div>
+          <div class="prob-bar"><div class="prob-fill" id="svm-bar" style="width:0%"></div></div>
+          <div class="prob-pct" id="svm-pct">0%</div>
+          <div class="result-explanation" id="svm-explain"></div>
+        </div>
+        <!-- ANN -->
+        <div class="result-box" id="ann-box">
+          <div class="result-model-name"><span class="model-dot dot-ann"></span>ANN · MLP (256→128)</div>
+          <div class="result-verdict" id="ann-verdict">—</div>
+          <div class="result-conf-label">Spam probability</div>
+          <div class="prob-bar"><div class="prob-fill" id="ann-bar" style="width:0%"></div></div>
+          <div class="prob-pct" id="ann-pct">0%</div>
+          <div class="result-explanation" id="ann-explain"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- METRICS (loaded from trained models via API) -->
+  <div class="metrics-section">
+    <div class="section-label" id="metrics-label">Model performance (test set · loading…)</div>
+    <div class="metrics-grid" id="metrics-grid"></div>
+  </div>
+
+  <!-- CHARTS ROW -->
+  <div class="chart-row">
+    <!-- Radar -->
+    <div class="chart-card">
+      <div class="chart-title">Radar comparison</div>
+      <div class="chart-legend">
+        <div class="legend-item"><div class="legend-sq" style="background:var(--accent)"></div>SVM</div>
+        <div class="legend-item"><div class="legend-sq" style="background:var(--accent2)"></div>ANN</div>
+      </div>
+      <div class="radar-wrap">
+        <svg id="radar-svg" viewBox="0 0 280 280" width="240" height="240">
+          <defs>
+            <filter id="glow"><feGaussianBlur stdDeviation="3" result="blur"/><feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+          </defs>
+        </svg>
+      </div>
+    </div>
+
+    <!-- Confusion matrix -->
+    <div class="chart-card">
+      <div class="chart-title">Confusion matrix</div>
+      <div class="cm-selector">
+        <button class="cm-tab active" onclick="showCM('svm',this)">SVM</button>
+        <button class="cm-tab" onclick="showCM('ann',this)">ANN</button>
+      </div>
+      <div class="cm-table" id="cm-display"></div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px;font-size:10px;color:var(--muted);font-family:var(--mono);text-align:center">
+        <div>Predicted: Ham</div><div>Predicted: Spam</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- PIPELINE -->
+  <div class="section-label">Model architecture</div>
+  <div class="pipeline-row">
+    <div class="pipeline-card">
+      <div class="pipeline-title svm">// SVM pipeline</div>
+      <div class="pipeline-steps" id="svm-pipeline"></div>
+    </div>
+    <div class="pipeline-card">
+      <div class="pipeline-title ann">// ANN pipeline</div>
+      <div class="pipeline-steps" id="ann-pipeline"></div>
+    </div>
+  </div>
+
+  <!-- VERDICT -->
+  <div class="verdict-banner">
+    <h3>🏆 Verdict: SVM wins for SMS spam detection</h3>
+    <p>
+      <strong>SVM</strong> outperforms ANN on TF-IDF features because text data is inherently high-dimensional and sparse — a perfect fit for linear classifiers. SVM trains in seconds, is deterministic, and the weight vector gives instant feature importance. <strong>ANN</strong> shines when you move to dense embeddings (Word2Vec, BERT) or have 100k+ samples where non-linear interactions matter. For production spam filtering on SMS data: start with SVM, graduate to a fine-tuned <strong>DistilBERT</strong> when edge cases demand contextual understanding.
+    </p>
+  </div>
+
+  <!-- HISTORY -->
+  <div class="history-section">
+    <div class="section-label">Detection history</div>
+    <div class="history-list" id="history-list">
+      <div class="history-empty" id="history-empty">No messages analyzed yet. Try the classifier above ↑</div>
+    </div>
+  </div>
+
+  <footer>
+    <span id="footer-dataset">SpamShield · scikit-learn SVM + MLP</span>
+    <span id="footer-f1">SVM F1: — &nbsp;|&nbsp; ANN F1: —</span>
+  </footer>
+
+</div>
+
+<script>
+// Real ML backend (Flask + scikit-learn). Start server: python app.py
+const API = '';
+let metricsData = null;
+let cmData = { svm: null, ann: null };
+let history = [];
+let serverOk = false;
+
+const quickMap = {
+  "🚨 FREE iPhone winner": "Congratulations! You've won a FREE iPhone. Click here to claim your prize now!",
+  "🚨 Claim £1000 prize now": "You have been selected to receive £1000 cash. Reply CLAIM or call 08712300150 to collect.",
+  "🚨 URGENT account suspended": "URGENT: Your account will be suspended. Verify your details immediately at http://secure-verify.net",
+  "🚨 FREE ringtones text WIN": "FREE entry to our weekly competition! Text WIN to 84025. 100% guaranteed prize.",
+  "✅ Lunch tomorrow?": "Hey, are you free for lunch tomorrow around noon? I know a great place.",
+  "✅ Send the report please": "Can you send me the project report before the 3pm meeting? Thanks so much.",
+  "✅ Happy birthday!": "Happy birthday! Hope you have an amazing day. Let's celebrate this weekend!",
+  "✅ Running 10 mins late": "Running about 10 minutes late — just leaving the office now. See you soon!",
+};
+
+function pct(v) { return (v * 100).toFixed(1) + '%'; }
+
+function setServerBadge(ok, detail) {
+  const el = document.getElementById('server-badge');
+  el.textContent = ok ? 'Live ML' : 'Server offline';
+  el.className = 'badge ' + (ok ? 'live' : '');
+  el.title = detail || '';
+}
+
+async function apiFetch(path, options) {
+  const res = await fetch(API + path, options);
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.error || res.statusText);
+  }
+  return res.json();
+}
+
+function renderMetricTile(name, svmVal, annVal) {
+  const sw = (v) => Math.min(100, v * 100);
+  return `<div class="metric-tile">
+    <div class="metric-name">${name}</div>
+    <div class="metric-vals">
+      <div class="metric-row">
+        <span class="metric-tag" style="color:var(--accent)">SVM</span>
+        <div class="mini-bar-track"><div class="mini-bar-fill svm" style="width:${sw(svmVal)}%"></div></div>
+        <span class="metric-val-text" style="color:var(--accent)">${pct(svmVal)}</span>
+      </div>
+      <div class="metric-row">
+        <span class="metric-tag" style="color:var(--accent2)">ANN</span>
+        <div class="mini-bar-track"><div class="mini-bar-fill ann" style="width:${sw(annVal)}%"></div></div>
+        <span class="metric-val-text" style="color:var(--accent2)">${pct(annVal)}</span>
+      </div>
+    </div>
+  </div>`;
+}
+
+function applyMetrics(data) {
+  metricsData = data;
+  const svm = data.svm;
+  const ann = data.ann;
+  const ds = data.dataset || {};
+
+  cmData.svm = svm.confusion_matrix;
+  cmData.ann = ann.confusion_matrix;
+
+  document.getElementById('metrics-grid').innerHTML = [
+    renderMetricTile('Accuracy', svm.accuracy, ann.accuracy),
+    renderMetricTile('Precision', svm.precision, ann.precision),
+    renderMetricTile('Recall', svm.recall, ann.recall),
+    renderMetricTile('F1-Score', svm.f1, ann.f1),
+  ].join('');
+
+  const src = ds.source === 'spam.csv' ? 'SMS Spam Collection' : 'synthetic (place spam.csv for real data)';
+  document.getElementById('metrics-label').textContent =
+    `Model performance on hold-out test set · ${ds.rows || '?'} messages · ${src}`;
+  document.getElementById('footer-dataset').textContent =
+    `SpamShield · ${src} · scikit-learn SVM + MLP`;
+  document.getElementById('footer-f1').innerHTML =
+    `SVM F1: <span style="color:var(--accent)">${pct(svm.f1)}</span> &nbsp;|&nbsp; ANN F1: <span style="color:var(--accent2)">${pct(ann.f1)}</span>`;
+
+  buildRadar(svm, ann);
+  renderCM('svm');
+}
+
+async function initApp() {
+  try {
+    const health = await apiFetch('/api/health');
+    serverOk = true;
+    setServerBadge(true, `Dataset: ${health.dataset_source}, ${health.dataset_rows} rows`);
+    const data = await apiFetch('/api/metrics');
+    applyMetrics(data);
+  } catch (e) {
+    serverOk = false;
+    setServerBadge(false, e.message);
+    document.getElementById('metrics-label').textContent =
+      'Start the server: python app.py — then open http://127.0.0.1:5000';
+    document.getElementById('detect-btn').disabled = true;
+    document.getElementById('detect-btn').style.opacity = '0.5';
+  }
+  buildPipelines();
+}
+
+function loadQuick(el) {
+  const msg = quickMap[el.textContent.trim()] || el.textContent;
+  document.getElementById('msg-input').value = msg;
+  runDetection();
+}
+
+async function runDetection() {
+  if (!serverOk) {
+    alert('Start the ML server first:\n\n  cd AML\n  python app.py\n\nThen open http://127.0.0.1:5000');
+    return;
+  }
+  const text = document.getElementById('msg-input').value.trim();
+  if (!text) return;
+
+  const btn = document.getElementById('detect-btn');
+  btn.disabled = true;
+  document.getElementById('detector-card').classList.add('scanning');
+
+  try {
+    const data = await apiFetch('/api/predict', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ message: text }),
+    });
+
+    renderResult('svm', data.svm);
+    renderResult('ann', data.ann);
+    document.getElementById('result-panel').classList.add('visible');
+
+    history.unshift({
+      text,
+      svmScore: data.svm.spam_probability,
+      annScore: data.ann.spam_probability,
+      svmSpam: data.svm.is_spam,
+      annSpam: data.ann.is_spam,
+    });
+    if (history.length > 8) history.pop();
+    renderHistory();
+  } catch (e) {
+    alert('Prediction failed: ' + e.message);
+  } finally {
+    btn.disabled = false;
+    setTimeout(() => document.getElementById('detector-card').classList.remove('scanning'), 800);
+  }
+}
+
+function renderResult(model, pred) {
+  const isSpam = pred.is_spam;
+  const pctVal = Math.round(pred.spam_probability * 100);
+  const box = document.getElementById(`${model}-box`);
+  const verdict = document.getElementById(`${model}-verdict`);
+  const bar = document.getElementById(`${model}-bar`);
+  const pctEl = document.getElementById(`${model}-pct`);
+  const explain = document.getElementById(`${model}-explain`);
+
+  box.className = 'result-box ' + (isSpam ? 'spam' : 'ham');
+  verdict.textContent = isSpam ? '🚨 SPAM' : '✅ Ham';
+  verdict.className = 'result-verdict ' + (isSpam ? 'spam' : 'ham');
+  pctEl.textContent = pctVal + '%';
+  pctEl.className = 'prob-pct ' + (isSpam ? 'spam' : 'ham');
+  bar.className = 'prob-fill ' + (isSpam ? 'spam' : 'ham');
+  setTimeout(() => { bar.style.width = pctVal + '%'; }, 50);
+
+  if (model === 'svm' && pred.top_features && pred.top_features.length) {
+    explain.innerHTML = 'Top spam signals: ' + pred.top_features.map(k =>
+      `<span class="keyword">${k}</span>`).join(', ');
+  } else if (isSpam) {
+    explain.textContent = 'Classified as spam by trained ' + model.toUpperCase() + ' model.';
+  } else {
+    explain.textContent = 'Classified as ham (not spam) by trained ' + model.toUpperCase() + ' model.';
+  }
+}
+
+function renderHistory() {
+  const el = document.getElementById('history-list');
+  document.getElementById('history-empty').style.display = history.length ? 'none' : 'block';
+  const items = history.map(h => {
+    const spam = h.svmSpam || h.annSpam;
+    const conf = Math.round(((h.svmScore + h.annScore) / 2) * 100);
+    const short = h.text.length > 70 ? h.text.slice(0, 70) + '…' : h.text;
+    return `<div class="history-item">
+      <span class="h-badge ${spam ? 'h-spam' : 'h-ham'}">${spam ? 'SPAM' : 'HAM'}</span>
+      <span class="h-msg">${short}</span>
+      <span class="h-conf">${conf}% spam</span>
+    </div>`;
+  });
+  el.innerHTML = document.getElementById('history-empty').outerHTML + items.join('');
+}
+
+function showCM(model, btn) {
+  document.querySelectorAll('.cm-tab').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  renderCM(model);
+}
+
+function renderCM(model) {
+  const d = cmData[model];
+  if (!d) {
+    document.getElementById('cm-display').innerHTML = '<div style="grid-column:1/-1;color:var(--muted);padding:20px">Load metrics from server…</div>';
+    return;
+  }
+  document.getElementById('cm-display').innerHTML = `
+    <div class="cm-cell cm-tn"><div class="cm-count">${d.tn}</div><div class="cm-desc">True Negative</div></div>
+    <div class="cm-cell cm-fp"><div class="cm-count">${d.fp}</div><div class="cm-desc">False Positive</div></div>
+    <div class="cm-cell cm-fn"><div class="cm-count">${d.fn}</div><div class="cm-desc">False Negative</div></div>
+    <div class="cm-cell cm-tp"><div class="cm-count">${d.tp}</div><div class="cm-desc">True Positive</div></div>
+  `;
+}
+
+function buildRadar(svm, ann) {
+  const svg = document.getElementById('radar-svg');
+  const base = svg.querySelector('defs') ? svg.querySelector('defs').outerHTML : '';
+  svg.innerHTML = base;
+  const cx = 140, cy = 140, R = 100;
+  const labels = ['Accuracy', 'Precision', 'Recall', 'F1'];
+  const svmVals = [svm.accuracy, svm.precision, svm.recall, svm.f1];
+  const annVals = [ann.accuracy, ann.precision, ann.recall, ann.f1];
+  const N = labels.length;
+  const angle = i => (Math.PI * 2 * i / N) - Math.PI / 2;
+  const pt = (val, i) => [
+    cx + R * val * Math.cos(angle(i)),
+    cy + R * val * Math.sin(angle(i)),
+  ];
+  let html = '';
+  [0.25, 0.5, 0.75, 1].forEach(r => {
+    const pts = Array.from({ length: N }, (_, i) => pt(r, i)).map(p => p.join(',')).join(' ');
+    html += `<polygon points="${pts}" fill="none" stroke="rgba(255,255,255,0.07)" stroke-width="1"/>`;
+  });
+  for (let i = 0; i < N; i++) {
+    const [x, y] = pt(1, i);
+    html += `<line x1="${cx}" y1="${cy}" x2="${x}" y2="${y}" stroke="rgba(255,255,255,0.07)" stroke-width="1"/>`;
+  }
+  html += `<polygon points="${svmVals.map((v, i) => pt(v, i)).map(p => p.join(',')).join(' ')}" fill="rgba(0,229,255,0.15)" stroke="#00e5ff" stroke-width="2" filter="url(#glow)"/>`;
+  html += `<polygon points="${annVals.map((v, i) => pt(v, i)).map(p => p.join(',')).join(' ')}" fill="rgba(255,107,53,0.12)" stroke="#ff6b35" stroke-width="2"/>`;
+  labels.forEach((lbl, i) => {
+    const [x, y] = pt(1.2, i);
+    html += `<text x="${x}" y="${y}" text-anchor="middle" dominant-baseline="middle" fill="rgba(255,255,255,0.5)" font-size="11" font-family="DM Mono, monospace">${lbl}</text>`;
+  });
+  svmVals.forEach((v, i) => {
+    const [x, y] = pt(v, i);
+    html += `<circle cx="${x}" cy="${y}" r="4" fill="#00e5ff"/>`;
+  });
+  svg.innerHTML += html;
+}
+
+function buildPipelines() {
+  const icons = ['📥', '🔡', '✂️', '📊', '⚙️', '🎯'];
+  const svm = ['Raw SMS text', 'Lowercase + strip URLs', 'Remove stopwords & punctuation', 'TF-IDF vectorizer (5k, bigrams)', 'SVM · Linear kernel (C=1)', 'Predict: Ham / Spam'];
+  const annI = ['📥', '🔡', '✂️', '📊', '🧠', '🧠', '🎯'];
+  const ann = ['Raw SMS text', 'Lowercase + strip URLs', 'Remove stopwords & punctuation', 'TF-IDF vectorizer (5k, bigrams)', 'Dense layer: 256 neurons (ReLU)', 'Dense layer: 128 neurons (ReLU)', 'Predict: Ham / Spam'];
+  function render(steps, iconList, containerId) {
+    let html = '';
+    steps.forEach((s, i) => {
+      html += `<div class="p-step"><div class="p-step-icon">${iconList[i] || '▸'}</div><div class="p-step-box">${s}</div></div>`;
+      if (i < steps.length - 1) html += '<div class="p-arrow"></div>';
+    });
+    document.getElementById(containerId).innerHTML = html;
+  }
+  render(svm, icons, 'svm-pipeline');
+  render(ann, annI, 'ann-pipeline');
+}
+
+document.getElementById('msg-input').addEventListener('keydown', e => {
+  if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) runDetection();
+});
+
+initApp();
+</script>
+</body>
+</html>
